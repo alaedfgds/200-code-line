@@ -1,0 +1,192 @@
+--[[
+Brainrot Collector System
+Author: ChatGPT
+Description: Full system for collectible 3D Brainrots in Roblox. 
+Includes: leaderstats, fragment collection, Brainrot spawning, shop, and upgrades.
+--]]
+
+-- Services
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+-- Create RemoteEvents
+if not ReplicatedStorage:FindFirstChild("BuyBrainrot") then
+    local buyEvent = Instance.new("RemoteEvent")
+    buyEvent.Name = "BuyBrainrot"
+    buyEvent.Parent = ReplicatedStorage
+end
+
+if not ReplicatedStorage:FindFirstChild("UpgradeBrainrot") then
+    local upgradeEvent = Instance.new("RemoteEvent")
+    upgradeEvent.Name = "UpgradeBrainrot"
+    upgradeEvent.Parent = ReplicatedStorage
+end
+
+-- Leaderstats setup
+Players.PlayerAdded:Connect(function(player)
+    local leaderstats = Instance.new("Folder")
+    leaderstats.Name = "leaderstats"
+    leaderstats.Parent = player
+
+    local coins = Instance.new("IntValue")
+    coins.Name = "Coins"
+    coins.Value = 0
+    coins.Parent = leaderstats
+
+    local brainrotCount = Instance.new("IntValue")
+    brainrotCount.Name = "Brainrots"
+    brainrotCount.Value = 0
+    brainrotCount.Parent = leaderstats
+end)
+
+-- Fragment setup (all fragments should be placed under workspace.Fragments)
+local function setupFragments()
+    if workspace:FindFirstChild("Fragments") then
+        for _, frag in pairs(workspace.Fragments:GetChildren()) do
+            if frag:IsA("BasePart") then
+                frag.Touched:Connect(function(hit)
+                    local char = hit.Parent
+                    local player = Players:GetPlayerFromCharacter(char)
+                    if player then
+                        local coins = player:FindFirstChild("leaderstats"):FindFirstChild("Coins")
+                        if coins then
+                            coins.Value = coins.Value + 1
+                        end
+                        frag:Destroy()
+                    end
+                end)
+            end
+        end
+    end
+end
+setupFragments()
+
+-- Brainrot Follow Script
+local function followPlayer(brainrot, player)
+    RunService.Heartbeat:Connect(function()
+        if player and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and brainrot.PrimaryPart then
+            local hrp = player.Character.HumanoidRootPart
+            local brp = brainrot.PrimaryPart
+            local direction = (hrp.Position - brp.Position)
+            if direction.Magnitude > 3 then
+                local newCFrame = brp.CFrame:Lerp(CFrame.new(hrp.Position + Vector3.new(2,0,2)), 0.05)
+                brainrot:SetPrimaryPartCFrame(newCFrame)
+            end
+        end
+    end)
+end
+
+-- Spawn Brainrot for player
+local function spawnBrainrot(player, brainrotName)
+    local template = ReplicatedStorage:FindFirstChild(brainrotName)
+    if template then
+        local br = template:Clone()
+        br.Parent = workspace
+        br:SetPrimaryPartCFrame(player.Character.HumanoidRootPart.CFrame * CFrame.new(2,0,2))
+        followPlayer(br, player)
+        local count = player.leaderstats:FindFirstChild("Brainrots")
+        if count then count.Value = count.Value + 1 end
+    end
+end
+
+-- Handle BuyBrainrot
+ReplicatedStorage.BuyBrainrot.OnServerEvent:Connect(function(player, brainrotName, cost)
+    local coins = player.leaderstats:FindFirstChild("Coins")
+    if coins and coins.Value >= cost then
+        coins.Value = coins.Value - cost
+        spawnBrainrot(player, brainrotName)
+    end
+end)
+
+-- Handle UpgradeBrainrot
+ReplicatedStorage.UpgradeBrainrot.OnServerEvent:Connect(function(player, brainrot, upgradeType)
+    if not brainrot or not brainrot.PrimaryPart then return end
+    if upgradeType == "Speed" then
+        brainrot.PrimaryPart.CFrame = brainrot.PrimaryPart.CFrame * CFrame.new(0,0,0) -- placeholder
+        -- Could add speed multiplier for Lerp in followPlayer
+    elseif upgradeType == "Size" then
+        local tween = TweenService:Create(brainrot.PrimaryPart, TweenInfo.new(1), {Size = brainrot.PrimaryPart.Size * 1.2})
+        tween:Play()
+    end
+end)
+
+-- Example Shop GUI functionality
+local function setupShopGUI(player)
+    local playerGui = player:WaitForChild("PlayerGui")
+    local shopGui = Instance.new("ScreenGui")
+    shopGui.Name = "ShopGUI"
+    shopGui.Parent = playerGui
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0,300,0,400)
+    frame.Position = UDim2.new(0.7,0,0.2,0)
+    frame.BackgroundColor3 = Color3.fromRGB(50,50,50)
+    frame.Parent = shopGui
+
+    local brainrots = {"TungTung","TaralalaLeo","BloopBlob"}
+    local cost = {10, 15, 25}
+
+    for i,name in pairs(brainrots) do
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(0,200,0,50)
+        btn.Position = UDim2.new(0,50,0,50*i)
+        btn.Text = name.." - "..cost[i].." Coins"
+        btn.Parent = frame
+        btn.MouseButton1Click:Connect(function()
+            ReplicatedStorage.BuyBrainrot:FireServer(name,cost[i])
+        end)
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        wait(1)
+        setupShopGUI(player)
+    end)
+end)
+
+-- Sample Brainrot Models in ReplicatedStorage (TungTung)
+if not ReplicatedStorage:FindFirstChild("TungTung") then
+    local model = Instance.new("Model")
+    model.Name = "TungTung"
+    local part = Instance.new("Part")
+    part.Size = Vector3.new(2,2,2)
+    part.Position = Vector3.new(0,5,0)
+    part.Anchored = false
+    part.CanCollide = true
+    part.Parent = model
+    model.PrimaryPart = part
+    model.Parent = ReplicatedStorage
+end
+
+-- Sample Brainrot Models (TaralalaLeo)
+if not ReplicatedStorage:FindFirstChild("TaralalaLeo") then
+    local model = Instance.new("Model")
+    model.Name = "TaralalaLeo"
+    local part = Instance.new("Part")
+    part.Size = Vector3.new(2,2,2)
+    part.Position = Vector3.new(0,5,0)
+    part.Anchored = false
+    part.CanCollide = true
+    part.Parent = model
+    model.PrimaryPart = part
+    model.Parent = ReplicatedStorage
+end
+
+-- Sample Brainrot Models (BloopBlob)
+if not ReplicatedStorage:FindFirstChild("BloopBlob") then
+    local model = Instance.new("Model")
+    model.Name = "BloopBlob"
+    local part = Instance.new("Part")
+    part.Size = Vector3.new(2,2,2)
+    part.Position = Vector3.new(0,5,0)
+    part.Anchored = false
+    part.CanCollide = true
+    part.Parent = model
+    model.PrimaryPart = part
+    model.Parent = ReplicatedStorage
+end
+
+print("Brainrot Collector System Initialized")
